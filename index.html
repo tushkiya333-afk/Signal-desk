@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Signal Desk Live</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f6;--card:#fff;--ink:#17233d;--mute:#5a667e;--line:#cfd6e4;--act:#2f4bc7;--buy:#08784a;--sell:#b8293d;--wait:#8a5b00;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121a2b;--card:#1a2439;--ink:#e6ebf7;--mute:#9ba7c2;--line:#32405e;--act:#8ea2ff;--buy:#4fd39a;--sell:#ff7d8d;--wait:#f0b95a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121a2b;--card:#1a2439;--ink:#e6ebf7;--mute:#9ba7c2;--line:#32405e;--act:#8ea2ff;--buy:#4fd39a;--sell:#ff7d8d;--wait:#f0b95a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'IBM Plex Sans',system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font-size:1.1rem;margin:0}
+p{margin:4px 0}.m{color:var(--mute);font-size:.9rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:12px}
+#sig{font:700 4.5rem/1 'IBM Plex Sans Condensed',sans-serif;margin:4px 0}
+.BUY{color:var(--buy)}.SELL{color:var(--sell)}.WAIT{color:var(--wait)}
+svg{width:100%;display:block}
+polyline{fill:none;stroke-width:1.6;stroke:var(--ink)}
+polyline.f{stroke:var(--act)}polyline.s{stroke:var(--wait)}
+circle.BUY{fill:var(--buy)}circle.SELL{fill:var(--sell)}
+select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+button{cursor:pointer;margin:8px 6px 0 0}
+button[aria-pressed=true]{background:var(--act);color:var(--card);border-color:var(--act);font-weight:600}
+ul{padding-left:18px;margin:6px 0}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Signal Desk</h1>
+<p class="m">Gold, silver aur BTC ke live signals (Binance futures, USDT).</p>
+<div><button data-s="XAUUSDT">Gold</button><button data-s="XAGUSDT">Silver</button><button data-s="BTCUSDT">BTCUSDT</button>
+<select id="tf" aria-label="Timeframe"><option value="5m">5 min</option><option value="15m">15 min</option><option value="1h" selected>1 ghanta</option><option value="4h">4 ghante</option><option value="1d">1 din</option></select></div>
+<p id="err" class="SELL" role="alert"></p>
+<section aria-live="polite">
+<p class="m" id="name"></p>
+<div id="sig">—</div>
+<p id="why"></p>
+<svg id="chart" viewBox="0 0 400 220" role="img" aria-label="Price chart"></svg>
+<p class="m">Price (gehri line), EMA 9 (neeli), EMA 21 (peeli). Dots: hara BUY, laal SELL.</p>
+</section>
+<section>
+<strong>Pichle signals</strong>
+<ul id="list"></ul>
+<strong>Is data par kaisa chalta</strong>
+<p id="bt"></p>
+<p class="m">Signal ke agle price par trade maana hai. Brokerage, tax aur slippage shamil nahi.</p>
+</section>
+<p class="m">Ye sirf indicators ka hisaab hai, financial advice nahi. Signal galat ho sakte hain. Paisa lagane se pehle paper trading karo.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function ema(a,n){const k=2/(n+1);let e=a[0];return a.map((v,i)=>e=i?v*k+e*(1-k):v)}
+function rsi(a,n=14){let g=0,l=0;return a.map((v,i)=>{if(!i)return null;const d=v-a[i-1],u=Math.max(d,0),w=Math.max(-d,0);
+  if(i<=n){g+=u/n;l+=w/n}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+w)/n}
+  return i<n?null:l?100-100/(1+g/l):g?100:50})}
+function run(a){
+  const f=ema(a,9),s=ema(a,21),r=rsi(a),n=a.length,ev=[];
+  let last=null;
+  for(let i=21;i<n;i++){
+    const t=f[i-1]<=s[i-1]&&f[i]>s[i]?'BUY':f[i-1]>=s[i-1]&&f[i]<s[i]?'SELL':null;
+    if(!t)continue;
+    last={i,t,ok:t==='SELL'||r[i]<=70};
+    if(last.ok)ev.push(last);
+  }
+  const R=r[n-1],fresh=last&&last.i>=n-3;
+  let sig='WAIT',why=`Koi naya crossover nahi. Trend abhi ${f[n-1]>s[n-1]?'upar':'neeche'} ki taraf hai.`;
+  if(fresh){
+    if(last.t==='SELL'){sig='SELL';why='EMA 9 haal hi mein EMA 21 ke neeche gaya.'}
+    else if(last.ok&&R<=70){sig='BUY';why='EMA 9 haal hi mein EMA 21 ke upar gaya.'}
+    else why='Upar ka crossover hua, par RSI 70 se upar raha (overbought).';
+  }
+  $('sig').textContent=sig;$('sig').className=sig;
+  $('why').textContent=`${why} RSI ${R.toFixed(0)}, pichle band candle ka close ${a[n-1].toFixed(2)}.`;
+  const from=Math.max(0,n-120),v=a.slice(from),all=v.concat(f.slice(from),s.slice(from));
+  const lo=Math.min(...all),hi=Math.max(...all);
+  const x=i=>6+(i-from)/(n-1-from)*388,y=p=>210-(p-lo)/((hi-lo)||1)*200;
+  const line=(arr,c)=>`<polyline class="${c}" points="${arr.slice(from).map((p,i)=>x(i+from)+','+y(p)).join(' ')}"/>`;
+  $('chart').innerHTML=line(a,'')+line(f,'f')+line(s,'s')+ev.filter(e=>e.i>=from).map(e=>`<circle class="${e.t}" cx="${x(e.i)}" cy="${y(a[e.i])}" r="5"/>`).join('');
+  $('list').innerHTML=ev.slice(-5).reverse().map(e=>`<li><b class="${e.t}">${e.t}</b> ${a[e.i].toFixed(2)} par, ${n-1-e.i} candle pehle</li>`).join('')||'<li>Abhi koi signal nahi bana.</li>';
+  let eq=1,buy=0,trades=0,wins=0;
+  for(const e of ev){const p=a[e.i+1];if(!p)continue;
+    if(e.t==='BUY'&&!buy)buy=p;
+    else if(e.t==='SELL'&&buy){eq*=p/buy;trades++;if(p>buy)wins++;buy=0}}
+  const open=!!buy;if(open)eq*=a[n-1]/buy;
+  $('bt').textContent=`Signals follow karne par ${((eq-1)*100).toFixed(1)}%, sirf kharid ke rakhne par ${((a[n-1]/a[21]-1)*100).toFixed(1)}%. ${trades} trade band hue, ${wins} munafe mein${open?', 1 abhi khula hai':''}.`;
+}
+let sym='XAUUSDT',req=0;
+function clear(){$('sig').textContent='—';$('sig').className='';['why','bt','name'].forEach(i=>$(i).textContent='');$('list').innerHTML='';$('chart').innerHTML=''}
+async function load(){
+  const me=++req;
+  document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===sym));
+  try{
+    const res=await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${$('tf').value}&limit=500`);
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const k=await res.json();
+    if(me!==req)return;
+    const a=k.filter(c=>c[6]<Date.now()).map(c=>+c[4]);
+    if(a.length<30)throw new Error('data kam hai');
+    $('err').textContent='';
+    run(a);
+    $('name').textContent=`${sym} live ${(+k[k.length-1][4]).toFixed(2)} USDT, update ${new Date().toLocaleTimeString()}`;
+  }catch(e){if(me!==req)return;clear();$('err').textContent=`Live data nahi aaya (${e.message}). 30 second mein dobara try hoga.`}
+}
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sym=b.dataset.s;clear();load()});
+$('tf').onchange=()=>{clear();load()};
+load();setInterval(load,30000);
+</script>
+</body>
+</html>
